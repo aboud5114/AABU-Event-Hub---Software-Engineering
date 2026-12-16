@@ -1,13 +1,36 @@
 <?php
+declare(strict_types=1);
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+
+require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../src/helpers.php';
+
+require_student();
 
 $flashSuccess = $_SESSION['flash_success'] ?? null;
 $flashError   = $_SESSION['flash_error'] ?? null;
 unset($_SESSION['flash_success'], $_SESSION['flash_error']);
 
-$registrations = $registrations ?? [];
+$userId = (int) $_SESSION['user_id'];
+
+$stmt = $pdo->prepare(
+    'SELECT
+        r.id_reg,
+        r.id_event,
+        r.status,
+        e.title,
+        e.event_date,
+        e.location
+     FROM registrations r
+     INNER JOIN events e ON e.id_event = r.id_event
+     WHERE r.id_user = :id_user
+     ORDER BY e.event_date DESC, r.id_reg DESC'
+);
+$stmt->execute(['id_user' => $userId]);
+$registrations = $stmt->fetchAll();
 ?>
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -18,6 +41,9 @@ $registrations = $registrations ?? [];
     <style>
         body { font-family: Arial, sans-serif; background: #f4f6f9; margin: 0; padding: 24px; }
         .container { max-width: 960px; margin: auto; }
+        .nav-bar { display: flex; gap: 12px; margin-bottom: 16px; }
+        .nav-bar a { text-decoration: none; background: #fff; color: #1b365d; padding: 8px 14px; border-radius: 6px; font-weight: bold; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+        .nav-bar a:hover { background: #e5e7eb; }
         .card { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.06); margin-bottom: 20px; }
         h2, h3 { margin-top: 0; color: #1b365d; }
         .reg-item { border: 1px solid #e5e7eb; border-radius: 6px; padding: 14px; margin-bottom: 14px; }
@@ -35,8 +61,15 @@ $registrations = $registrations ?? [];
 </head>
 <body>
 <div class="container">
+    <div class="nav-bar">
+        <a href="events.php">تصفح الفعاليات</a>
+        <a href="my_registrations.php">تسجيلاتي والتقييم</a>
+    </div>
+
     <div class="card">
         <h2>تسجيلاتي في الفعاليات</h2>
+
+        <div id="ajaxFeedback"></div>
 
         <?php if ($flashError): ?>
             <div class="alert-error"><?= htmlspecialchars($flashError) ?></div>
@@ -53,17 +86,17 @@ $registrations = $registrations ?? [];
                 <?php
                 $idReg   = (int)($reg['id_reg'] ?? 0);
                 $idEvent = (int)($reg['id_event'] ?? 0);
-                $status  = $reg['status'] ?? 'Confirmed';
+                $status  = (string)($reg['status'] ?? 'Confirmed');
                 ?>
-                <div class="reg-item">
+                <div class="reg-item" id="reg-row-<?= $idReg ?>">
                     <div class="reg-top">
                         <div>
                             <strong><?= htmlspecialchars($reg['title'] ?? 'فعالية') ?></strong>
-                            <div>الحالة: <?= htmlspecialchars($status) ?> | الموعد: <?= htmlspecialchars($reg['event_date'] ?? '') ?></div>
+                            <div>الحالة: <span class="reg-status"><?= htmlspecialchars($status) ?></span> | الموعد: <?= htmlspecialchars($reg['event_date'] ?? '') ?> | المكان: <?= htmlspecialchars($reg['location'] ?? '') ?></div>
                         </div>
 
-                        <?php if ($status === 'Confirmed'): ?>
-                            <form action="../src/registrations/cancel.php" method="POST">
+                        <?php if ($status === 'Confirmed' || $status === 'Registered'): ?>
+                            <form action="../src/registrations/cancel.php" method="POST" class="cancel-form" data-reg-id="<?= $idReg ?>">
                                 <input type="hidden" name="id_reg" value="<?= $idReg ?>">
                                 <button type="submit" class="btn-cancel">إلغاء التسجيل</button>
                             </form>
@@ -96,5 +129,56 @@ $registrations = $registrations ?? [];
         <?php endif; ?>
     </div>
 </div>
+
+<script>
+const feedbackBox = document.getElementById('ajaxFeedback');
+
+function showFeedback(message, isSuccess) {
+    feedbackBox.innerHTML = `<div class="${isSuccess ? 'alert-success' : 'alert-error'}">${message}</div>`;
+}
+
+document.querySelectorAll('.cancel-form').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            const res = await fetch(form.getAttribute('action'), {
+                method: 'POST',
+                body: new FormData(form)
+            });
+            const data = await res.json();
+            showFeedback(data.message || (data.success ? 'تم إلغاء التسجيل.' : 'تعذر إلغاء التسجيل.'), Boolean(data.success));
+            if (data.success) {
+                const row = document.getElementById(`reg-row-${form.dataset.regId}`);
+                if (row) {
+                    const st = row.querySelector('.reg-status');
+                    if (st) st.textContent = 'Cancelled';
+                    form.remove();
+                }
+            }
+        } catch (err) {
+            showFeedback('تعذر الاتصال بالخادم أثناء إلغاء التسجيل.', false);
+        }
+    });
+});
+
+document.querySelectorAll('.rate-form').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            const res = await fetch(form.getAttribute('action'), {
+                method: 'POST',
+                body: new FormData(form)
+            });
+            const data = await res.json();
+            showFeedback(data.message || (data.success ? 'تم إرسال التقييم.' : 'تعذر إرسال التقييم.'), Boolean(data.success));
+            if (data.success) {
+                form.reset();
+            }
+        } catch (err) {
+            showFeedback('تعذر الاتصال بالخادم أثناء إرسال التقييم.', false);
+        }
+    });
+});
+</script>
 </body>
 </html>
