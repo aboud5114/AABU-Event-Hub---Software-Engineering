@@ -3,12 +3,46 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$flashSuccess = $_SESSION['flash_success'] ?? null;
-$flashError   = $_SESSION['flash_error'] ?? null;
-unset($_SESSION['flash_success'], $_SESSION['flash_error']);
+require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../src/helpers.php';
 
-$events  = $events ?? [];
-$reports = $reports ?? [];
+require_admin();
+
+$events  = [];
+$reports = [];
+$loadError = null;
+
+try {
+    $sql = "
+        SELECT e.id_event, e.title, e.category, e.event_date, e.location,
+               e.capacity, e.seats_left,
+               (SELECT COUNT(*) FROM registrations r
+                WHERE r.id_event = e.id_event AND r.status = 'Confirmed') AS confirmed_registrations,
+               (SELECT ROUND(AVG(rt.score), 2) FROM ratings rt
+                WHERE rt.id_event = e.id_event) AS average_rating,
+               CASE
+                 WHEN e.capacity > 0 AND e.seats_left <= CEIL(e.capacity * 0.10)
+                 THEN 1 ELSE 0
+               END AS low_seat_warning
+        FROM events e
+        ORDER BY e.event_date DESC
+    ";
+    $rows = $pdo->query($sql)->fetchAll();
+    $events  = $rows;
+    $reports = $rows;
+} catch (Throwable $e) {
+    error_log('Failed loading admin events: ' . $e->getMessage());
+    $loadError = 'تعذر تحميل بيانات الفعاليات والتقارير حالياً.';
+}
+
+function toDatetimeLocalValue(string $dbDate): string
+{
+    $clean = str_replace(' ', 'T', trim($dbDate));
+    if (strlen($clean) >= 16) {
+        return substr($clean, 0, 16);
+    }
+    return $clean;
+}
 ?>
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -34,6 +68,7 @@ $reports = $reports ?? [];
         .low-seats { color: #b45309; font-weight: bold; }
         .alert-error { background: #fde8e8; color: #9b1c1c; padding: 10px; border-radius: 5px; margin-bottom: 14px; }
         .alert-success { background: #def7ec; color: #03543f; padding: 10px; border-radius: 5px; margin-bottom: 14px; }
+        .hidden { display: none; }
     </style>
 </head>
 <body>
@@ -41,25 +76,22 @@ $reports = $reports ?? [];
     <div class="card">
         <h2>لوحة إدارة الفعاليات والتقارير</h2>
 
-        <?php if ($flashError): ?>
-            <div class="alert-error"><?= htmlspecialchars($flashError) ?></div>
-        <?php endif; ?>
-
-        <?php if ($flashSuccess): ?>
-            <div class="alert-success"><?= htmlspecialchars($flashSuccess) ?></div>
-        <?php endif; ?>
+        <div id="alertError" class="alert-error <?= $loadError ? '' : 'hidden' ?>">
+            <?= $loadError ? htmlspecialchars($loadError) : '' ?>
+        </div>
+        <div id="alertSuccess" class="alert-success hidden"></div>
 
         <h3>إضافة فعالية جديدة</h3>
-        <form action="../src/admin/manage_events.php" method="POST">
-            <input type="hidden" name="action" value="create">
+        <form id="addEventForm" action="../src/admin/manage_events.php" method="POST">
+            <input type="hidden" name="action" value="add">
             <div class="grid">
                 <div>
                     <label for="create_title">عنوان الفعالية</label>
-                    <input type="text" id="create_title" name="title" required>
+                    <input type="text" id="create_title" name="title" maxlength="200" required>
                 </div>
                 <div>
                     <label for="create_category">التصنيف</label>
-                    <input type="text" id="create_category" name="category" required>
+                    <input type="text" id="create_category" name="category" maxlength="100" required>
                 </div>
                 <div>
                     <label for="create_date">الموعد</label>
@@ -67,7 +99,7 @@ $reports = $reports ?? [];
                 </div>
                 <div>
                     <label for="create_location">المكان</label>
-                    <input type="text" id="create_location" name="location" required>
+                    <input type="text" id="create_location" name="location" maxlength="200" required>
                 </div>
                 <div>
                     <label for="create_capacity">السعة الكلية</label>
@@ -89,27 +121,28 @@ $reports = $reports ?? [];
                 <?php
                 $idEvent   = (int)($ev['id_event'] ?? 0);
                 $seatsLeft = (int)($ev['seats_left'] ?? 0);
+                $lowWarning = !empty($ev['low_seat_warning']);
                 ?>
                 <div style="border: 1px solid #e5e7eb; padding: 12px; border-radius: 6px; margin-bottom: 12px;">
-                    <form action="../src/admin/manage_events.php" method="POST">
+                    <form class="event-action-form" action="../src/admin/manage_events.php" method="POST">
                         <input type="hidden" name="action" value="update">
                         <input type="hidden" name="id_event" value="<?= $idEvent ?>">
                         <div class="grid">
                             <div>
                                 <label>العنوان</label>
-                                <input type="text" name="title" value="<?= htmlspecialchars($ev['title'] ?? '') ?>" required>
+                                <input type="text" name="title" maxlength="200" value="<?= htmlspecialchars($ev['title'] ?? '') ?>" required>
                             </div>
                             <div>
                                 <label>التصنيف</label>
-                                <input type="text" name="category" value="<?= htmlspecialchars($ev['category'] ?? '') ?>" required>
+                                <input type="text" name="category" maxlength="100" value="<?= htmlspecialchars($ev['category'] ?? '') ?>" required>
                             </div>
                             <div>
                                 <label>الموعد</label>
-                                <input type="text" name="event_date" value="<?= htmlspecialchars($ev['event_date'] ?? '') ?>" required>
+                                <input type="datetime-local" name="event_date" value="<?= htmlspecialchars(toDatetimeLocalValue((string)($ev['event_date'] ?? ''))) ?>" required>
                             </div>
                             <div>
                                 <label>المكان</label>
-                                <input type="text" name="location" value="<?= htmlspecialchars($ev['location'] ?? '') ?>" required>
+                                <input type="text" name="location" maxlength="200" value="<?= htmlspecialchars($ev['location'] ?? '') ?>" required>
                             </div>
                             <div>
                                 <label>السعة</label>
@@ -118,13 +151,13 @@ $reports = $reports ?? [];
                         </div>
                         <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                             <button type="submit">حفظ التعديل</button>
-                            <span class="<?= $seatsLeft <= 10 ? 'low-seats' : '' ?>">
-                                المقاعد المتبقية: <?= $seatsLeft ?><?= $seatsLeft <= 10 ? ' (تنبيه: قريبة من النفاد)' : '' ?>
+                            <span class="<?= $lowWarning ? 'low-seats' : '' ?>">
+                                المقاعد المتبقية: <?= $seatsLeft ?><?= $lowWarning ? ' (تنبيه: قريبة من النفاد)' : '' ?>
                             </span>
                         </div>
                     </form>
 
-                    <form action="../src/admin/manage_events.php" method="POST" style="margin-top: 8px;">
+                    <form class="event-action-form" action="../src/admin/manage_events.php" method="POST" style="margin-top: 8px;">
                         <input type="hidden" name="action" value="delete">
                         <input type="hidden" name="id_event" value="<?= $idEvent ?>">
                         <button type="submit" class="btn-delete">حذف الفعالية</button>
@@ -150,12 +183,15 @@ $reports = $reports ?? [];
                     <tr><td colspan="4">لا توجد بيانات تقارير معروضة حالياً.</td></tr>
                 <?php else: ?>
                     <?php foreach ($reports as $rep): ?>
-                        <?php $rSeats = (int)($rep['seats_left'] ?? 0); ?>
+                        <?php
+                        $rSeats = (int)($rep['seats_left'] ?? 0);
+                        $rLow   = !empty($rep['low_seat_warning']);
+                        ?>
                         <tr>
                             <td><?= htmlspecialchars($rep['title'] ?? '') ?></td>
-                            <td><?= (int)($rep['confirmed_count'] ?? 0) ?></td>
-                            <td class="<?= $rSeats <= 10 ? 'low-seats' : '' ?>"><?= $rSeats ?></td>
-                            <td><?= htmlspecialchars((string)($rep['avg_rating'] ?? '—')) ?></td>
+                            <td><?= (int)($rep['confirmed_registrations'] ?? 0) ?></td>
+                            <td class="<?= $rLow ? 'low-seats' : '' ?>"><?= $rSeats ?></td>
+                            <td><?= htmlspecialchars((string)($rep['average_rating'] ?? '—')) ?></td>
                         </tr>
                     <?php endforeach; ?>
                 <?php endif; ?>
@@ -163,5 +199,57 @@ $reports = $reports ?? [];
         </table>
     </div>
 </div>
-</body>
+
+<script>
+const alertError   = document.getElementById('alertError');
+const alertSuccess = document.getElementById('alertSuccess');
+
+function showError(msg) {
+    alertSuccess.classList.add('hidden');
+    alertSuccess.textContent = '';
+    alertError.textContent = msg || 'حدث خطأ أثناء تنفيذ العملية.';
+    alertError.classList.remove('hidden');
+}
+
+function showSuccess(msg) {
+    alertError.classList.add('hidden');
+    alertError.textContent = '';
+    alertSuccess.textContent = msg || 'تمت العملية بنجاح.';
+    alertSuccess.classList.remove('hidden');
+}
+
+async function submitEventForm(form) {
+    const formData = new FormData(form);
+    const rawDate = formData.get('event_date');
+    if (typeof rawDate === 'string' && rawDate.includes('T')) {
+        const normalized = rawDate.replace('T', ' ');
+        formData.set('event_date', normalized.length === 16 ? `${normalized}:00` : normalized);
+    }
+
+    try {
+        const response = await fetch(form.getAttribute('action'), {
+            method: 'POST',
+            body: formData
+        });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            showError(data.message);
+            return;
+        }
+
+        showSuccess(data.message);
+        setTimeout(() => window.location.reload(), 500);
+    } catch (err) {
+        showError('تعذر الاتصال بالخادم.');
+    }
+}
+
+document.querySelectorAll('form#addEventForm, form.event-action-form').forEach((form) => {
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        submitEventForm(form);
+    });
+});
+</script></body>
 </html>

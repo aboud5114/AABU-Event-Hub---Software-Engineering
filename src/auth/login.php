@@ -38,7 +38,7 @@ $_SESSION['full_name'] = $user['full_name'];
 $_SESSION['role'] = $user['role'];
 
 if ($user['role'] === 'Admin') {
-    redirect_to('../../views/admin/dashboard.php');
+    redirect_to('../../views/admin.php');
 }
 
-redirect_to('../../views/events/index.php');
+redirect_to('../../views/events.php');
