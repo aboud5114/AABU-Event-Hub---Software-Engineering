@@ -1,32 +1,32 @@
 # AABU Event Hub
 
-نظام تسجيل الطلاب بالندوات والفعاليات الجامعية في جامعة آل البيت، اشتغلنا عليه ضمن مادة هندسة البرمجيات (901341) بتقسيم الطبقات الثلاث (الواجهات، منطق الأعمال، وقاعدة البيانات)[cite: 8, 9].
+نظام تسجيل الطلاب بالندوات والفعاليات الجامعية في جامعة آل البيت، اشتغلنا عليه ضمن مادة هندسة البرمجيات (901341) بتقسيم الطبقات الثلاث (الواجهات، منطق الأعمال، وقاعدة البيانات).
 
 ## شو بيسوي النظام؟
 
-- **الطلاب:** تصفح الفعاليات والبحث والفلترة، التسجيل وإلغاء التسجيل مع تحديث المقاعد، وتقييم الفعاليات بعد انتهائها مرة واحدة مع تعليق[cite: 6, 8, 12, 13].
-- **الأدمن:** إضافة وتعديل وحذف الفعاليات، ومتابعة المسجلين والتقييمات وحالة المقاعد[cite: 6, 8, 13].
+- **الطلاب:** تصفح الفعاليات والبحث والفلترة، التسجيل وإلغاء التسجيل مع تحديث المقاعد، وتقييم الفعاليات بعد انتهائها مرة واحدة مع تعليق.
+- **الأدمن:** إضافة وتعديل وحذف الفعاليات، ومتابعة المسجلين والتقييمات وحالة المقاعد.
 
 ## هيكلة الملفات
 
-- `config/db.php` — إعدادات الاتصال بقاعدة البيانات[cite: 6].
-- `database/schema.sql` — إنشاء الجداول الأربعة (`users`, `events`, `registrations`, `ratings`) والعلاقات[cite: 6, 12].
+- `config/db.php` — إعدادات الاتصال بقاعدة البيانات.
+- `database/schema.sql` — إنشاء الجداول الأربعة (`users`, `events`, `registrations`, `ratings`) والعلاقات.
 - `database/seed.sql` — بيانات أولية وتجريبية لتسهيل التشغيل والاختبار.
 - `src/auth/` — تسجيل الدخول وتسجيل الخروج (`login.php`, `logout.php`).
 - `src/events/` — البحث والفلترة (`search.php`).
-- `src/registrations/` — التسجيل، الإلغاء، والتقييم (`register.php`, `cancel.php`, `rate.php`)[cite: 6].
+- `src/registrations/` — التسجيل، الإلغاء، والتقييم (`register.php`, `cancel.php`, `rate.php`).
 - `src/admin/` — إدارة الفعاليات من طرف الأدمن (`manage_events.php`).
-- `src/helpers.php` — دوال مساعدة والتحقق من الصلاحيات[cite: 6].
+- `src/helpers.php` — دوال مساعدة والتحقق من الصلاحيات.
 - `views/` — صفحات النظام (`login.php`, `events.php`, `event_details.php`, `my_registrations.php`, `admin.php`, `edit_event.php`, `navbar.php`).
 
 ## خطوات التشغيل محلياً (XAMPP)
 
-1. حط مجلد المشروع جوا `htdocs` (مثلاً `C:\xampp\htdocs\aabu-event-hub`)[cite: 2, 6].
-2. شغّل **Apache** و**MySQL** من XAMPP Control Panel[cite: 6].
-3. افتح `http://localhost/phpmyadmin`، أنشئ قاعدة بيانات باسم `aabu_event_hub`، ثم اعمل **Import** لملف `database/schema.sql` وبعده `database/seed.sql`[cite: 6].
-4. راجع بيانات الاتصال في `config/db.php` وتأكد أنها مطابقة لإعدادات MySQL عندك[cite: 6].
+1. حط مجلد المشروع جوا `htdocs` (مثلاً `C:\xampp\htdocs\aabu-event-hub`).
+2. شغّل **Apache** و**MySQL** من XAMPP Control Panel.
+3. افتح `http://localhost/phpmyadmin`، أنشئ قاعدة بيانات باسم `aabu_event_hub`، ثم اعمل **Import** لملف `database/schema.sql` وبعده `database/seed.sql`.
+4. راجع بيانات الاتصال في `config/db.php` وتأكد أنها مطابقة لإعدادات MySQL عندك.
 5. افتح المشروع من المتصفح على:
-   `http://localhost/aabu-event-hub/views/login.php`[cite: 6]
+   `http://localhost/aabu-event-hub/views/login.php`
 
 ## أعضاء الفريق وأدوارهم في المرحلة 3
 
@@ -47,5 +47,3 @@
 ---
 
 - **شوق عبد الكريم طه الحسبان** (2300908194) — التوثيق والتدقيق النهائي
-
----
