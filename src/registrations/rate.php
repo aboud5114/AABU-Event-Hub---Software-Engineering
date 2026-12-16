@@ -44,7 +44,7 @@ if (!$regStmt->fetch()) {
 
 try {
     $insert = $pdo->prepare(
-        'INSERT INTO ratings (id_user, id_event, score, comment, rating_date)
+        'INSERT INTO ratings (id_user, id_event, score, comment, created_at)
          VALUES (:id_user, :id_event, :score, :comment, NOW())'
     );
     $insert->execute([
